@@ -15,7 +15,7 @@ Jalan di **Termux (Android)**, **Linux**, **macOS**, **Windows**.
   - **Vault Organizer** — mode `audit`, `plan`, `apply` untuk merapikan vault batch
   - **Auto Re-index** — perubahan note otomatis update index RAG
   - **Sensitive Note Protection** — note `sensitive: true` dilewati dari RAG
-- ⚡ **Multi-provider AI** — Groq, Gemini (multi-key), OpenRouter, Mistral, SambaNova, LLM7, llama.cpp
+- ⚡ **Multi-provider AI** — Groq, Gemini (multi-key), OpenRouter, Mistral, SambaNova, LLM7, Dahono (Bansos), llama.cpp
 - 🔐 **Privacy layer** — auto-redact API key & kredensial sebelum ke LLM
 - 📊 **Dashboard** — status provider, stats vault, list skill
 - 🛠️ **Built-in skills** — shell, memory, device info, fetch, dll
@@ -83,6 +83,7 @@ npm start
 | **Mistral** | terbatas | cepat | [console.mistral.ai](https://console.mistral.ai) |
 | **SambaNova** | terbatas | ~3s | [cloud.sambanova.ai](https://cloud.sambanova.ai) |
 | **LLM7.io** | 1M token/hari | ~2s | [llm7.io](https://llm7.io) |
+| **Dahono** | Bansos Des 2026 (1M token pool) | bervariasi | [router.dahono.com/bansos](https://router.dahono.com/bansos) |
 | **llama.cpp** | unlimited (lokal) | tergantung hardware | self-host |
 
 Minimal **1 provider**. **Groq** paling direkomendasikan.
@@ -169,6 +170,7 @@ Plan baru berstatus draft dan tidak maju sampai diaktifkan. Saat plan aktif, too
 | Obsidian skills disabled | Set `OBSIDIAN_VAULT` di `.env` ke path yang valid |
 | Port 3000 dipakai | Ubah `webPort` di `config.json` |
 | Provider error 402/429 | Provider limit — sistem auto-fallback ke provider lain |
+| `bansos_exhausted` (Dahono) | Kuota Bansos habis — Safe Lock menahan pemakaian saldo. Klaim/cek kuota di [router.dahono.com/bansos](https://router.dahono.com/bansos); jangan isi `DAHONO_BANSOS_FALLBACK=allow-paid` kecuali mau lanjut ke saldo berbayar |
 
 ---
 
