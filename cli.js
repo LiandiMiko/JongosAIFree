@@ -26,6 +26,7 @@ const {
 
 const CONFIG_PATH = path.join(__dirname, 'config.json');
 const VERSION = '1.0.0';
+const { writeFileSecure } = require('./src/secure-file');
 
 // ─── Helpers ────────────────────────────────────────
 
@@ -39,7 +40,8 @@ function loadConfig() {
 }
 
 function saveConfig(config) {
-  fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2));
+  // K-11: config.json holds the Telegram token — mode 0600 + backup.
+  writeFileSecure(CONFIG_PATH, JSON.stringify(config, null, 2));
 }
 
 function isTermux() {

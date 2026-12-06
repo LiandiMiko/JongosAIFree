@@ -292,9 +292,35 @@
   </div>
 
   <script>
+    // K-01: WebUI auth — all /api/* calls carry the Bearer token.
+    // Token dibuat oleh `npm run setup` (WEBUI_AUTH_TOKEN di .env).
+    function getWebuiToken() { return localStorage.getItem('jongosWebuiToken') || ''; }
+    function ensureWebuiToken() {
+      let t = getWebuiToken();
+      if (!t) {
+        t = window.prompt('Masukkan token WebUI (WEBUI_AUTH_TOKEN dari .env):') || '';
+        if (t) localStorage.setItem('jongosWebuiToken', t.trim());
+      }
+      return t;
+    }
+    async function apiFetch(url, options = {}) {
+      const headers = { ...(options.headers || {}) };
+      const token = getWebuiToken();
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      let r = await fetch(url, { ...options, headers });
+      if (r.status === 401) {
+        const t = ensureWebuiToken();
+        if (t) {
+          headers['Authorization'] = 'Bearer ' + t;
+          r = await fetch(url, { ...options, headers });
+        }
+      }
+      return r;
+    }
+
     async function loadStatus() {
       try {
-        const r = await fetch('/api/status');
+        const r = await apiFetch('/api/status');
         const data = await r.json();
         const providers = data.providers || [];
 
@@ -332,7 +358,7 @@
 
     async function loadRagStats() {
       try {
-        const r = await fetch('/api/rag/stats');
+        const r = await apiFetch('/api/rag/stats');
         const data = await r.json();
         document.getElementById('stat-rag-chunks').textContent = data.totalChunks || 0;
         document.getElementById('stat-rag-notes').textContent = data.totalNotesIndexed || 0;
@@ -351,7 +377,7 @@
       statusEl.textContent = 'Proses re-index vault sedang berjalan...';
 
       try {
-        const r = await fetch('/api/rag/reindex', { method: 'POST' });
+        const r = await apiFetch('/api/rag/reindex', { method: 'POST' });
         const data = await r.json();
 
         if (data.success) {
@@ -380,7 +406,7 @@
 
     async function loadPendingApprovals() {
       try {
-        const r = await fetch('/api/approvals');
+        const r = await apiFetch('/api/approvals');
         const data = await r.json();
         const approvals = data.approvals || [];
 
@@ -442,7 +468,7 @@
       }
 
       try {
-        const r = await fetch(endpoint, {
+        const r = await apiFetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ requestId }),
@@ -464,7 +490,7 @@
 
     async function loadSkills() {
       try {
-        const r = await fetch('/api/skills');
+        const r = await apiFetch('/api/skills');
         const data = await r.json();
         const skills = data.skills || [];
 
@@ -487,7 +513,7 @@
 
     async function loadStats() {
       try {
-        const r = await fetch('/api/stats');
+        const r = await apiFetch('/api/stats');
         const data = await r.json();
 
         document.getElementById('stat-md').textContent = data.mdCount || 0;
@@ -512,7 +538,7 @@
 
     async function loadTree() {
       try {
-        const r = await fetch('/api/tree');
+        const r = await apiFetch('/api/tree');
         const data = await r.json();
         const tree = data.tree || '';
         const match = tree.match(/\`\`\`\n([\s\S]*?)\n\`\`\`/);

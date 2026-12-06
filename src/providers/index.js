@@ -180,14 +180,12 @@ function normalizeModelName(model) {
 const PROVIDERS = {
   groq: {
     name: 'Groq',
-    models: [
-      'nvidia/nemotron-3-ultra-550b-a55b:free',
-      'nvidia/nemotron-3-super-120b-a12b:free',
-      'llama-3.3-70b-versatile',
-      'llama-3.1-8b-instant',
-      'gemma2-9b-it',
-      'mixtral-8x7b-32768',
-    ],
+    // K-10: the 4 previous models are all decommissioned (llama-3.3-70b /
+    // llama-3.1-8b-instant shut down 16 Aug 2026; gemma2-9b-it 8 Oct 2025;
+    // mixtral-8x7b-32768 20 Mar 2025). Replaced with Groq's current
+    // production chat models (verified against Groq docs, 6 Dec 2026).
+    // Do NOT use llama-3.3-70b-specdec — unverified.
+    models: ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'],
   },
   gemini: {
     name: 'Google Gemini',
@@ -250,14 +248,8 @@ const TIERED_MODELS = {
     ],
   },
   groq: {
-    light: [
-      'llama-3.1-8b-instant',
-      'gemma2-9b-it',
-      'mixtral-8x7b-32768',
-    ],
-    heavy: [
-      'llama-3.3-70b-versatile',
-    ],
+    light: ['openai/gpt-oss-20b'],
+    heavy: ['openai/gpt-oss-120b'],
   },
   openrouter: {
     light: [
@@ -324,6 +316,17 @@ function isModelUnavailable(error) {
   const msg = String(
     error?.response?.data?.error?.message || error?.message || ''
   ).toLowerCase();
+  // K-10: recognise decommissioned models (Groq returns 400
+  // model_decommissioned) so dead models enter cooldown instead of being
+  // retried forever.
+  if (
+    msg.includes('decommissioned') ||
+    msg.includes('model_decommissioned') ||
+    msg.includes('model_not_found') ||
+    msg.includes('has been decommissioned')
+  ) {
+    return true;
+  }
   if (status === 404) return true;
   if (msg.includes('no longer available') || msg.includes('is not found')) return true;
   if (status !== 400 && status !== 403) return false;
@@ -710,4 +713,6 @@ module.exports = {
   warmupProviders,
   getLastGoodModel,
   getReadyModelsSnapshot,
+  // Exported for tests (scripts/test-security-critical.js).
+  isModelUnavailable,
 };

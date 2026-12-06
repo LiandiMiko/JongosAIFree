@@ -7,6 +7,8 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
+const { writeFileSecure } = require('./src/secure-file');
 
 const ROOT = __dirname;
 const CONFIG_PATH = path.join(ROOT, 'config.json');
@@ -127,12 +129,30 @@ function writeEnv(vars) {
   lines.push('# === Obsidian Vault (opsional) ===');
   lines.push(`OBSIDIAN_VAULT=${vars.vault || ''}`);
 
+  // K-01/K-11: WebUI auth token — keep an existing one, else generate.
+  // Never printed; stored in .env (mode 0600 via writeFileSecure).
   lines.push('');
-  fs.writeFileSync(ENV_PATH, lines.join('\n'));
+  lines.push('# === WebUI auth (K-01) ===');
+  lines.push('# Token Bearer untuk dashboard/chat WebUI. Jangan dibagikan.');
+  let webuiToken = vars.webuiAuthToken || '';
+  if (!webuiToken && fs.existsSync(ENV_PATH)) {
+    const m = fs
+      .readFileSync(ENV_PATH, 'utf-8')
+      .match(/^WEBUI_AUTH_TOKEN=(.+)$/m);
+    if (m) webuiToken = m[1].trim();
+  }
+  if (!webuiToken) webuiToken = crypto.randomBytes(32).toString('hex');
+  lines.push(`WEBUI_AUTH_TOKEN=${webuiToken}`);
+
+  lines.push('');
+  // K-11: .env holds API keys — mode 0600 + backup of any previous file.
+  writeFileSecure(ENV_PATH, lines.join('\n'));
+  return webuiToken;
 }
 
 function writeConfig(cfg) {
-  fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2));
+  // K-11: config.json holds the Telegram token — mode 0600 + backup.
+  writeFileSecure(CONFIG_PATH, JSON.stringify(cfg, null, 2));
 }
 
 // ============ Main ============
@@ -267,7 +287,7 @@ async function main() {
     .filter((k) => providers[k] && providers[k].trim());
 
   let defaultProvider = available[0] || 'gemini';
-  let defaultModel = 'llama-3.3-70b-versatile';
+  let defaultModel = 'openai/gpt-oss-120b';
 
   if (available.length > 0) {
     section('Provider utama');
@@ -289,7 +309,7 @@ async function main() {
 
     // Model default per provider
     const modelDefaults = {
-      groq: 'llama-3.3-70b-versatile',
+      groq: 'openai/gpt-oss-120b',
       gemini: 'gemini-2.0-flash',
       openrouter: 'qwen/qwen3.8-27b:free',
       mistral: 'mistral-small-latest',
@@ -323,7 +343,7 @@ async function main() {
     ...local,
     vault: vaultFinal,
   });
-  ok('.env dibuat');
+  ok('.env dibuat (mode 0600; token WebUI dibuat & disimpan di .env sebagai WEBUI_AUTH_TOKEN — simpan baik-baik, dibutuhkan untuk buka dashboard)');
 
   const cfg = {
     agentName: basic.agentName || 'Paijo',
@@ -395,4 +415,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { runSetup: main };
+module.exports = { runSetup: main, writeFileSecure };

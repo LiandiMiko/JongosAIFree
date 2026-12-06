@@ -9,6 +9,25 @@ const {
   denyRequest,
 } = require('./approval');
 const { addMessage, getHistory } = require('./memory');
+const { isAllowedTelegramUser, getAllowedTelegramUserIds } = require('./telegram-auth');
+
+/**
+ * K-03: reject any sender not on the allowlist, before ANY processing.
+ * Returns true when the update was rejected (caller must return).
+ * Fail-closed: an empty allowlist refuses everyone.
+ */
+function rejectIfNotAllowed(ctx, config, where) {
+  if (isAllowedTelegramUser(ctx, config)) return false;
+  const senderId = ctx && ctx.from ? ctx.from.id : '?';
+  console.log(`[telegram] Ditolak (${where}): tg-${senderId} tidak ada di allowlist.`);
+  if (ctx && typeof ctx.reply === 'function') {
+    ctx.reply('⛔ Bot ini privat.').catch(() => {});
+  }
+  if (ctx && typeof ctx.answerCallbackQuery === 'function') {
+    ctx.answerCallbackQuery({ text: 'Bot ini privat.', show_alert: true }).catch(() => {});
+  }
+  return true;
+}
 
 /**
  * Start the Telegram bot gateway
@@ -78,11 +97,21 @@ function startTelegram(config) {
 
   const bot = new Bot(config.telegramToken);
 
+  // K-03: fail-closed — without an allowlist the bot refuses everyone.
+  if (getAllowedTelegramUserIds(config).length === 0) {
+    console.warn(
+      '[telegram] WARNING: TELEGRAM_ALLOWED_USER_IDS / allowedTelegramUserIds kosong — ' +
+        'bot akan menolak semua orang sampai ID pemilik diisi. ' +
+        'Cek ID kamu: kirim /start ke @userinfobot di Telegram.'
+    );
+  }
+
   // ==============================
   // Normal text message
   // ==============================
   // === Handler: file document → vault / AI-chat import ===
   bot.on('message:document', async (ctx) => {
+    if (rejectIfNotAllowed(ctx, config, 'document')) return;
     const userId = `tg-${ctx.from.id}`;
     const doc = ctx.message.document;
     const caption = (ctx.message.caption || '').trim();
@@ -238,6 +267,7 @@ function startTelegram(config) {
   // === end document handler ===
 
   bot.on('message:text', async (ctx) => {
+    if (rejectIfNotAllowed(ctx, config, 'text')) return;
     const userId = `tg-${ctx.from.id}`;
     const text = ctx.message.text;
     console.log('[telegram] MSG from', userId, '→', JSON.stringify(text));
@@ -426,6 +456,7 @@ function startTelegram(config) {
   bot.callbackQuery(
     /^approve:(.+)$/,
     async (ctx) => {
+      if (rejectIfNotAllowed(ctx, config, 'approve')) return;
       const requestId = ctx.match[1];
       const userId = `tg-${ctx.from.id}`;
 
@@ -544,6 +575,7 @@ function startTelegram(config) {
   bot.callbackQuery(
     /^deny:(.+)$/,
     async (ctx) => {
+      if (rejectIfNotAllowed(ctx, config, 'deny')) return;
       const requestId = ctx.match[1];
       const userId = `tg-${ctx.from.id}`;
 
@@ -605,4 +637,4 @@ function startTelegram(config) {
   );
 }
 
-module.exports = { startTelegram };
+module.exports = { startTelegram, isAllowedTelegramUser, getAllowedTelegramUserIds };

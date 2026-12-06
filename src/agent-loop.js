@@ -124,7 +124,10 @@ async function runAgent(text, config = {}, meta = {}) {
  * 3. Execute the tool
  */
 async function executeApprovedRequest(requestId, userId, meta = {}) {
-  // Idempotent: if still pending, approve first; if already approved (by telegram pre-check), continue
+  // K-02: NO auto-approve. This function only executes requests that are
+  // ALREADY approved (e.g. via the Telegram Allow button, which calls
+  // approveRequest first). A still-pending request is an error, not an
+  // implicit approval — auto-approving here was the self-approve bypass.
   const existing = getApproval(requestId);
   if (!existing) {
     return {
@@ -134,13 +137,10 @@ async function executeApprovedRequest(requestId, userId, meta = {}) {
   }
 
   if (existing.status === 'pending') {
-    const approval = approveRequest(requestId, userId);
-    if (!approval.success) {
-      return {
-        status: 'error',
-        message: approval.reason || 'Approval gagal.',
-      };
-    }
+    return {
+      status: 'error',
+      message: 'Request belum approved. Setujui dulu lewat Telegram/WebUI yang terautentikasi.',
+    };
   } else if (existing.status !== 'approved') {
     return {
       status: 'error',

@@ -3,6 +3,7 @@
   "provider": "gemini",
   "model": "gemini-3.8-flash",
   "telegramToken": "",
+  "allowedTelegramUserIds": [],
   "webPort": 3000,
   "maxSteps": 5
 }

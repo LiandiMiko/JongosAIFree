@@ -365,6 +365,32 @@
   </div>
 
   <script>
+    // K-01: WebUI auth — all /api/* calls carry the Bearer token.
+    // Token dibuat oleh `npm run setup` (WEBUI_AUTH_TOKEN di .env).
+    function getWebuiToken() { return localStorage.getItem('jongosWebuiToken') || ''; }
+    function ensureWebuiToken() {
+      let t = getWebuiToken();
+      if (!t) {
+        t = window.prompt('Masukkan token WebUI (WEBUI_AUTH_TOKEN dari .env):') || '';
+        if (t) localStorage.setItem('jongosWebuiToken', t.trim());
+      }
+      return t;
+    }
+    async function apiFetch(url, options = {}) {
+      const headers = { ...(options.headers || {}) };
+      const token = getWebuiToken();
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      let r = await fetch(url, { ...options, headers });
+      if (r.status === 401) {
+        const t = ensureWebuiToken();
+        if (t) {
+          headers['Authorization'] = 'Bearer ' + t;
+          r = await fetch(url, { ...options, headers });
+        }
+      }
+      return r;
+    }
+
     const messagesEl = document.getElementById('messages');
     const inputEl = document.getElementById('input');
     const sendBtn = document.getElementById('send-btn');
@@ -378,7 +404,7 @@
     let sending = false;
 
     // Fetch agent info on load
-    fetch('/api/info')
+    apiFetch('/api/info')
       .then(r => r.json())
       .then(info => {
         agentNameEl.textContent = info.agentName || 'Clawd';
@@ -433,7 +459,7 @@
       messagesEl.scrollTop = messagesEl.scrollHeight;
 
       try {
-        const res = await fetch('/api/chat', {
+        const res = await apiFetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ message: text, sessionId }),
@@ -521,7 +547,7 @@
       const endpoint = action === 'approve' ? '/api/approvals/approve' : '/api/approvals/deny';
 
       try {
-        const res = await fetch(endpoint, {
+        const res = await apiFetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ requestId, sessionId }),
@@ -567,7 +593,7 @@
       const text = `[Device: ${label}]\n${data}`;
       addMessage(text, 'bot');
       // Also send to agent for context
-      fetch('/api/device', {
+      apiFetch('/api/device', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId, type: label, data }),
