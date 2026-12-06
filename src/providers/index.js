@@ -5,6 +5,7 @@ const { isRateLimited, markRateLimited } = require('../llm-status');
 const { scanMessages, formatDetections } = require('../secret-scanner');
 
 const { callGroq } = require('./groq');
+const { callDahono } = require('./dahono');
 const { callGemini } = require('./gemini');
 const { callOpenRouter } = require('./openrouter');
 const { callMistral } = require('./mistral');
@@ -141,6 +142,9 @@ function hasProviderKey(provider) {
   switch (provider) {
     case 'groq':
       return nonEmpty(process.env.GROQ_API_KEY);
+    case 'dahono':
+      // Bansos Des 2026: klaim kuota gratis di router.dahono.com/bansos.
+      return nonEmpty(process.env.DAHONO_API_KEY);
     case 'gemini':
       return (
         nonEmpty(process.env.GEMINI_API_KEY_1) ||
@@ -186,6 +190,24 @@ const PROVIDERS = {
     // production chat models (verified against Groq docs, 6 Dec 2026).
     // Do NOT use llama-3.3-70b-specdec — unverified.
     models: ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'],
+  },
+  dahono: {
+    name: 'Dahono',
+    // Dahono AI Gateway (OpenAI-compatible, gateway.dahono.com/v1).
+    // Harga IDR/1M token, terverifikasi via GET /v1/models (tanpa auth),
+    // 6 Des 2026: v4.1-flash 900/9.200 (mult 2,56), v4-flash 1.800/3.000
+    // (mult 2), glm-5.3-flash 1.200/3.500 (mult 2), kimi-k2.8 1.100/5.700
+    // (mult 2), mimo-v2.6-flash 2.300/4.600 (mult 2). Varian :netra,
+    // :unfiltered dan :custom sengaja TIDAK didaftarkan (unfiltered
+    // berbayar/paygOnly dan dikecualikan dari Bansos). Model id memakai
+    // prefix 'dahono/' — normalizeModelName TIDAK memotongnya (sengaja).
+    models: [
+      'dahono/deepseek-v4.1-flash',
+      'dahono/deepseek-v4-flash',
+      'dahono/glm-5.3-flash',
+      'dahono/kimi-k2.8',
+      'dahono/mimo-v2.6-flash',
+    ],
   },
   gemini: {
     name: 'Google Gemini',
@@ -251,6 +273,13 @@ const TIERED_MODELS = {
     light: ['openai/gpt-oss-20b'],
     heavy: ['openai/gpt-oss-120b'],
   },
+  dahono: {
+    // Utama: deepseek-v4.1-flash (900/9.200 IDR per 1M token, mult 2,56).
+    // Heavy: v4.1-flash-1017 (2.500/9.800, mult 3) + v4-pro (2.600/5.200,
+    // mult 1,15). Terverifikasi via GET /v1/models, 6 Des 2026.
+    light: ['dahono/deepseek-v4.1-flash', 'dahono/glm-5.3-flash'],
+    heavy: ['dahono/deepseek-v4.1-flash-1017', 'dahono/deepseek-v4-pro'],
+  },
   openrouter: {
     light: [
       
@@ -307,7 +336,10 @@ function isPaymentOrQuotaError(error) {
     msg.includes('payment required') ||
     msg.includes('insufficient') ||
     msg.includes('billing') ||
-    msg.includes('credit')
+    msg.includes('credit') ||
+    // Jaring kedua untuk Dahono: pesan bansos_exhausted tanpa status 402
+    // tetap harus dianggap quota (Safe Lock), bukan di-retry.
+    msg.includes('bansos')
   );
 }
 
@@ -465,6 +497,7 @@ async function callLLM(messages, config, options = {}) {
       if (provider === 'llm7') text = await callLLM7(messages, model, options);
       else if (provider === 'sambanova') text = await callSambaNova(messages, model, options);
       else if (provider === 'groq') text = await callGroq(messages, model, options);
+      else if (provider === 'dahono') text = await callDahono(messages, model, options);
       else if (provider === 'llamacpp') text = await callLlamaCpp(messages, model, options);
       else if (provider === 'gemini') text = await callGemini(messages, model, options);
       else if (provider === 'openrouter') text = await callOpenRouter(messages, model, options);
@@ -615,6 +648,7 @@ async function warmupProviders(config = {}) {
           if (provider === 'llm7') text = await callLLM7(messages, model, {});
           else if (provider === 'sambanova') text = await callSambaNova(messages, model, {});
           else if (provider === 'groq') text = await callGroq(messages, model, {});
+          else if (provider === 'dahono') text = await callDahono(messages, model, {});
           else if (provider === 'llamacpp') text = await callLlamaCpp(messages, model, {});
           else if (provider === 'gemini') text = await callGemini(messages, model, {});
           else if (provider === 'openrouter') text = await callOpenRouter(messages, model, {});
@@ -713,6 +747,7 @@ module.exports = {
   warmupProviders,
   getLastGoodModel,
   getReadyModelsSnapshot,
-  // Exported for tests (scripts/test-security-critical.js).
+  // Exported for tests (scripts/test-security-critical.js, test-dahono.js).
   isModelUnavailable,
+  isPaymentOrQuotaError,
 };
