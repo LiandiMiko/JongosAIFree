@@ -279,7 +279,7 @@ function startWebUI(config) {
 
   // K-01: bind localhost by default; override only via WEBUI_HOST.
   const host = process.env.WEBUI_HOST || '127.0.0.1';
-  app.listen(port, host, () => {
+  return app.listen(port, host, () => {
     console.log(`[webui] Server running at http://${host}:${port}`);
     console.log(`[webui] Dashboard: http://${host}:${port}/dashboard`);
   });

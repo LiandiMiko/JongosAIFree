@@ -93,6 +93,7 @@ function resolveSafePath(input, opts = {}) {
   const home = process.env.HOME || '';
   let out = String(input || '').trim();
   if (!out) throw new Error('Path kosong.');
+  const wasRelative = !out.startsWith('/') && !out.startsWith('~');
   if (out.startsWith('~')) out = path.join(home, out.slice(1));
   out = out.replace(/\$HOME/g, home);
   out = out.replace(/\$\{HOME\}/g, home);
@@ -103,11 +104,39 @@ function resolveSafePath(input, opts = {}) {
   const roots = getAllowedRoots();
   const inside = roots.some((r) => real === r || real.startsWith(r + path.sep));
   if (!inside) {
+    // Relative paths are tried against the vault first ("Catatan.md" means
+    // a note in the vault, not a file next to the working directory).
+    if (wasRelative) {
+      const vaultTry = path.join(getVaultDir(), out);
+      try {
+        return resolveSafePathAbsolute(vaultTry, opts);
+      } catch (_) {
+        // Fall through to the outside-roots error below.
+      }
+    }
     throw new Error(
       `Path di luar area yang diizinkan (vault + data/): ${resolved}`
     );
   }
 
+  return checkResolved(real, resolved, opts);
+}
+
+// Absolute-path core of resolveSafePath (no vault fallback — avoids loops).
+function resolveSafePathAbsolute(absPath, opts = {}) {
+  const resolved = path.resolve(absPath);
+  const real = realpathBestEffort(resolved);
+  const roots = getAllowedRoots();
+  const inside = roots.some((r) => real === r || real.startsWith(r + path.sep));
+  if (!inside) {
+    throw new Error(
+      `Path di luar area yang diizinkan (vault + data/): ${resolved}`
+    );
+  }
+  return checkResolved(real, resolved, opts);
+}
+
+function checkResolved(real, resolved, opts = {}) {
   const parts = real.split(path.sep);
   if (parts.some((p) => BLOCKED_COMPONENTS.has(p))) {
     throw new Error(`Path melewati direktori yang diblokir: ${resolved}`);
