@@ -267,7 +267,7 @@ async function main() {
     .filter((k) => providers[k] && providers[k].trim());
 
   let defaultProvider = available[0] || 'gemini';
-  let defaultModel = 'llama-3.3-70b-versatile';
+  let defaultModel = 'openai/gpt-oss-120b';
 
   if (available.length > 0) {
     section('Provider utama');
@@ -289,7 +289,7 @@ async function main() {
 
     // Model default per provider
     const modelDefaults = {
-      groq: 'llama-3.3-70b-versatile',
+      groq: 'openai/gpt-oss-120b',
       gemini: 'gemini-2.0-flash',
       openrouter: 'qwen/qwen3.8-27b:free',
       mistral: 'mistral-small-latest',
