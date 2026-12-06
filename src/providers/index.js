@@ -747,6 +747,7 @@ module.exports = {
   warmupProviders,
   getLastGoodModel,
   getReadyModelsSnapshot,
-  // Exported for tests (scripts/test-security-critical.js).
+  // Exported for tests (scripts/test-security-critical.js, test-dahono.js).
   isModelUnavailable,
+  isPaymentOrQuotaError,
 };
