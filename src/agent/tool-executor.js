@@ -348,6 +348,16 @@ async function executeAction(parsed, meta = {}) {
       step: meta.step || 0,
       toolCallString,
       source: meta.source || 'agent',
+      // K-09: store the intent so the approved-execution path can re-apply
+      // the hard tool policy (blockTools must survive approval).
+      intent: meta.intent
+        ? {
+            type: meta.intent.type || '',
+            blockTools: Array.isArray(meta.intent.blockTools)
+              ? [...meta.intent.blockTools]
+              : [],
+          }
+        : undefined,
     });
 
     let detail = `Tool: \`${tool}\`\nRisk: ${policy.label}\nID: \`${request.requestId}\``;
@@ -414,6 +424,21 @@ async function executeApprovedTool(request, meta = {}) {
   const toolCallString =
     (request.continuation && request.continuation.toolCallString) ||
     convertActionToToolCallString({ tool, args });
+
+  // K-09: re-apply the hard tool policy on the approved path too — an
+  // approval must never let a forbidden pattern (chaining, curl, blocked
+  // intent tools) through just because a user clicked Allow.
+  const hard = checkHardToolPolicy(tool, args, {
+    intent:
+      (request.continuation && request.continuation.intent) || null,
+    userId: request.userId,
+  });
+  if (hard.blocked) {
+    return {
+      status: 'blocked',
+      error: hard.error,
+    };
+  }
 
   const perm = checkPermission(toolCallString);
   if (!perm.allowed) {
