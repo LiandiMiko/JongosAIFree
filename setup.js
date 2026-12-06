@@ -118,6 +118,7 @@ function writeEnv(vars) {
   if (vars.openrouter) lines.push(`OPENROUTER_API_KEY=${vars.openrouter}`);
   if (vars.mistral) lines.push(`MISTRAL_API_KEY=${vars.mistral}`);
   if (vars.sambanova) lines.push(`SAMBANOVA_API_KEY=${vars.sambanova}`);
+  if (vars.dahono) lines.push(`DAHONO_API_KEY=${vars.dahono}`);
   lines.push(`LLM7_API_KEY=${vars.llm7 || 'unused'}`);
 
   lines.push('');
@@ -223,6 +224,12 @@ async function main() {
       message: 'SambaNova key     (opsional)',
       initial: '',
     },
+    {
+      type: 'password',
+      name: 'dahono',
+      message: 'Dahono key        (Bansos gratis Des 2026)',
+      initial: '',
+    },
   ]);
 
   section('Local LLM (opsional — Enter kalau nggak punya)');
@@ -283,7 +290,7 @@ async function main() {
   ]);
 
   // Pilih provider utama
-  const available = ['groq', 'gemini', 'openrouter', 'mistral', 'sambanova']
+  const available = ['groq', 'gemini', 'openrouter', 'mistral', 'sambanova', 'dahono']
     .filter((k) => providers[k] && providers[k].trim());
 
   let defaultProvider = available[0] || 'gemini';
@@ -314,6 +321,7 @@ async function main() {
       openrouter: 'qwen/qwen3.8-27b:free',
       mistral: 'mistral-small-latest',
       sambanova: 'Meta-Llama-3.3-70B-Instruct',
+      dahono: 'dahono/deepseek-v4.1-flash',
     };
     defaultModel = modelDefaults[defaultProvider] || defaultModel;
 
