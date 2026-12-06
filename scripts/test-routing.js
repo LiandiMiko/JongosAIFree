@@ -36,9 +36,11 @@ const geminiHeavy = getModelsForTier('gemini', 'heavy');
 ok(geminiHeavy[0] === 'gemini-3.8-flash' || geminiHeavy[0] === 'gemini-3.6-flash', 'Gemini HEAVY tier starts with heavy 3.8/3.6 models');
 
 const groqLight = getModelsForTier('groq', 'light');
-ok(groqLight[0] === 'llama-3.1-8b-instant', 'Groq LIGHT tier starts with 8b instant model');
+// K-10: llama-3.1-8b-instant shut down 16 Aug 2026 — replaced by gpt-oss-20b.
+ok(groqLight[0] === 'openai/gpt-oss-20b', 'Groq LIGHT tier starts with gpt-oss-20b model');
 
 const groqHeavy = getModelsForTier('groq', 'heavy');
-ok(groqHeavy[0] === 'llama-3.3-70b-versatile', 'Groq HEAVY tier starts with 70b versatile model');
+// K-10: llama-3.3-70b-versatile shut down 16 Aug 2026 — replaced by gpt-oss-120b.
+ok(groqHeavy[0] === 'openai/gpt-oss-120b', 'Groq HEAVY tier starts with gpt-oss-120b model');
 
 console.log('\nAll Smart Model Routing & Load Balancing tests passed successfully!');
