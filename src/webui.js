@@ -8,6 +8,7 @@ const {
 const { addMessage } = require('./memory');
 const { listPendingApprovals, denyRequest, getApproval } = require('./approval');
 const { indexVault, loadIndex } = require('./rag');
+const { requireWebuiAuth } = require('./web-auth');
 
 
 /**
@@ -22,6 +23,9 @@ function startWebUI(config) {
   app.use(express.json());
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
+  // K-01: every /api/* route requires a valid WEBUI_AUTH_TOKEN (fail-closed).
+  app.use('/api', requireWebuiAuth);
+
   // Chat endpoint — returns structured result (answered vs approval_required)
   app.post('/api/chat', async (req, res) => {
     const { message, sessionId } = req.body;
@@ -30,7 +34,7 @@ function startWebUI(config) {
       return res.status(400).json({ error: 'Message is required' });
     }
 
-    const userId = `web-${sessionId || 'anonymous'}`;
+    const userId = req.webuiUserId || 'web-owner';
 
     try {
       const result = await runAgent(message, config, {
@@ -63,9 +67,8 @@ function startWebUI(config) {
   // Approvals endpoints
   app.get('/api/approvals', (req, res) => {
     try {
-      // If sessionId provided, filter by it; otherwise return all pending (dashboard view)
-      const userId = req.query.sessionId ? `web-${req.query.sessionId}` : null;
-      const pending = listPendingApprovals(userId);
+      // K-02: only the authenticated owner's own pending approvals.
+      const pending = listPendingApprovals(req.webuiUserId || 'web-owner');
       res.json({ approvals: pending });
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -78,9 +81,9 @@ function startWebUI(config) {
       return res.status(400).json({ error: 'requestId required' });
     }
 
-    // If sessionId omitted (dashboard call), look up the pending approval to get its userId
-    const existing = getApproval(requestId);
-    const userId = sessionId ? `web-${sessionId}` : (existing?.userId || 'web-anonymous');
+    // K-02: userId comes ONLY from the authenticated session — never from
+    // the approval being acted on (that was the self-approve bypass).
+    const userId = req.webuiUserId || 'web-owner';
 
     try {
       const execResult = await executeApprovedRequest(requestId, userId, { config });
@@ -122,8 +125,7 @@ function startWebUI(config) {
       return res.status(400).json({ error: 'requestId required' });
     }
 
-    const existing = getApproval(requestId);
-    const userId = sessionId ? `web-${sessionId}` : (existing?.userId || 'web-anonymous');
+    const userId = req.webuiUserId || 'web-owner';
     const result = denyRequest(requestId, userId);
 
     if (result.success) {
@@ -166,7 +168,7 @@ function startWebUI(config) {
       return res.status(400).json({ error: 'type and data required' });
     }
 
-    const userId = `web-${sessionId || 'anonymous'}`;
+    const userId = req.webuiUserId || 'web-owner';
 
     try {
       await addMessage(userId, 'system', `[Device ${type}] ${data}`);
@@ -187,8 +189,8 @@ function startWebUI(config) {
     });
   });
 
-  // Dashboard route
-  app.get('/dashboard', (req, res) => {
+  // Dashboard route (also behind auth — the API calls it makes are too)
+  app.get('/dashboard', requireWebuiAuth, (req, res) => {
     res.sendFile(path.join(__dirname, '..', 'public', 'dashboard.html'));
   });
 
@@ -275,9 +277,11 @@ function startWebUI(config) {
     }
   });
 
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`[webui] Server running at http://localhost:${port} (or http://127.0.0.1:${port})`);
-    console.log(`[webui] Dashboard: http://localhost:${port}/dashboard`);
+  // K-01: bind localhost by default; override only via WEBUI_HOST.
+  const host = process.env.WEBUI_HOST || '127.0.0.1';
+  app.listen(port, host, () => {
+    console.log(`[webui] Server running at http://${host}:${port}`);
+    console.log(`[webui] Dashboard: http://${host}:${port}/dashboard`);
   });
 }
 

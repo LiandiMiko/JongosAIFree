@@ -65,6 +65,17 @@ function createApproval(userId, tool, args, policy, context = {}) {
         toolCallString: context.toolCallString || '',
         source: context.source || '',
         ragUsed: !!context.ragUsed,
+        // K-09: keep the intent (type + blockTools only) so the approved
+        // execution path can re-apply the hard tool policy.
+        intent:
+          context.intent && typeof context.intent === 'object'
+            ? {
+                type: String(context.intent.type || ''),
+                blockTools: Array.isArray(context.intent.blockTools)
+                  ? [...context.intent.blockTools]
+                  : [],
+              }
+            : undefined,
       })
     ),
 
@@ -204,11 +215,13 @@ function listApprovalAudit(userId) {
 }
 
 // FIX Q11: Filter out expired approvals from pending list.
-// If userId is omitted, return all pending approvals (used by dashboard).
+// K-02: a missing userId returns NOTHING — returning all pending approvals
+// to an unauthenticated dashboard call was the self-approve bypass.
 function listPendingApprovals(userId) {
+  if (!userId) return [];
   return [...pendingApprovals.values()].filter(
     (request) =>
-      (!userId || request.userId === userId) &&
+      request.userId === userId &&
       request.status === 'pending' &&
       !isExpired(request)
   );
