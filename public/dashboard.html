@@ -202,13 +202,34 @@
       .stat-grid { grid-template-columns: repeat(3, 1fr); }
       .stat .num { font-size: 18px; }
     }
+  
+    /* Gerbang login WebUI */
+    #login-gate { position: fixed; inset: 0; background: rgba(8,10,15,.92); display: none; align-items: center; justify-content: center; z-index: 999; padding: 16px; }
+    #login-gate .login-card { background: #141721; border: 1px solid #1f2330; border-radius: 8px; padding: 24px; max-width: 380px; width: 100%; }
+    #login-gate h2 { color: #4ecdc4; font-size: 16px; margin-bottom: 10px; }
+    #login-gate p { font-size: 12px; color: #aaa; margin-bottom: 14px; line-height: 1.6; }
+    #login-token { width: 100%; padding: 12px; background: #0d0f14; border: 1px solid #1f2330; border-radius: 6px; color: #e0e0e0; font-family: inherit; margin-bottom: 10px; box-sizing: border-box; }
+    #login-submit { width: 100%; padding: 12px; min-height: 48px; background: #4ecdc4; color: #0d0f14; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-family: inherit; }
+    #login-error { color: #ff6b6b; font-size: 12px; min-height: 18px; margin-bottom: 8px; }
+    #change-token-btn { background: none; border: 1px solid #1f2330; color: #4ecdc4; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-family: inherit; font-size: 11px; margin-left: 12px; }
   </style>
 </head>
 <body>
+  <div id="login-gate">
+    <div class="login-card">
+      <h2>🔐 Masuk WebUI Jongos</h2>
+      <p>Masukkan token WebUI kamu: nilai <code>WEBUI_AUTH_TOKEN</code> di file <code>.env</code> (dibuat otomatis saat <code>npm run setup</code>). Token hanya disimpan di browser ini.</p>
+      <div id="login-error"></div>
+      <input type="password" id="login-token" placeholder="Token WebUI" autocomplete="current-password">
+      <button id="login-submit">Masuk</button>
+    </div>
+  </div>
+
   <div class="header">
     <h1>🦞 PAIJO DASHBOARD</h1>
     <div>
       <button class="refresh-btn" onclick="refreshAll()">↻ Refresh</button>
+      <button id="change-token-btn" type="button">🔑 Ganti token</button>
       <a href="/" style="margin-left: 12px;">← Chat</a>
     </div>
   </div>
@@ -292,28 +313,86 @@
   </div>
 
   <script>
-    // K-01: WebUI auth — all /api/* calls carry the Bearer token.
+    // K-01: WebUI auth — gerbang login di depan, semua /api/* pakai Bearer token.
     // Token dibuat oleh `npm run setup` (WEBUI_AUTH_TOKEN di .env).
+    // Token salah TIDAK boleh mengunci pemilik selamanya: token yang ditolak
+    // server dihapus dari browser dan gerbang login ditampilkan lagi.
+    let webuiLoggedIn = false;
+    let onWebuiLogin = null;
     function getWebuiToken() { return localStorage.getItem('jongosWebuiToken') || ''; }
-    function ensureWebuiToken() {
-      let t = getWebuiToken();
-      if (!t) {
-        t = window.prompt('Masukkan token WebUI (WEBUI_AUTH_TOKEN dari .env):') || '';
-        if (t) localStorage.setItem('jongosWebuiToken', t.trim());
+    function showLoginGate(message) {
+      const gate = document.getElementById('login-gate');
+      const err = document.getElementById('login-error');
+      if (err) err.textContent = message || '';
+      if (gate) gate.style.display = 'flex';
+      const input = document.getElementById('login-token');
+      if (input) input.focus();
+    }
+    function hideLoginGate() {
+      const gate = document.getElementById('login-gate');
+      if (gate) gate.style.display = 'none';
+    }
+    async function validateWebuiToken(token) {
+      try {
+        const r = await fetch('/api/info', { headers: { 'Authorization': 'Bearer ' + token } });
+        return r.status;
+      } catch { return 0; }
+    }
+    function webuiLoginSuccess() {
+      webuiLoggedIn = true;
+      hideLoginGate();
+      if (onWebuiLogin) onWebuiLogin();
+    }
+    async function initWebuiAuth(onLogin) {
+      onWebuiLogin = onLogin;
+      const submit = document.getElementById('login-submit');
+      const input = document.getElementById('login-token');
+      if (submit) submit.addEventListener('click', async () => {
+        const t = (input.value || '').trim();
+        if (!t) { showLoginGate('Tokennya masih kosong.'); return; }
+        const st = await validateWebuiToken(t);
+        if (st === 200) {
+          localStorage.setItem('jongosWebuiToken', t);
+          input.value = '';
+          webuiLoginSuccess();
+        } else if (st === 503) {
+          showLoginGate('Token WebUI belum dikonfigurasi di server. Jalankan npm run setup dulu, lalu coba lagi.');
+        } else {
+          input.value = '';
+          showLoginGate('Token salah. Periksa lagi WEBUI_AUTH_TOKEN di file .env, lalu coba lagi.');
+        }
+      });
+      if (input) input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit.click(); });
+      const changeBtn = document.getElementById('change-token-btn');
+      if (changeBtn) changeBtn.addEventListener('click', () => {
+        localStorage.removeItem('jongosWebuiToken');
+        webuiLoggedIn = false;
+        showLoginGate('Masukkan token WebUI yang baru.');
+      });
+
+      const saved = getWebuiToken();
+      if (!saved) { showLoginGate(''); return; }
+      const st = await validateWebuiToken(saved);
+      if (st === 200) {
+        webuiLoginSuccess();
+      } else if (st === 503) {
+        showLoginGate('Token WebUI belum dikonfigurasi di server. Jalankan npm run setup dulu, lalu coba lagi.');
+      } else {
+        localStorage.removeItem('jongosWebuiToken');
+        showLoginGate('Token yang tersimpan salah atau sudah diganti. Masukkan token yang benar.');
       }
-      return t;
     }
     async function apiFetch(url, options = {}) {
       const headers = { ...(options.headers || {}) };
       const token = getWebuiToken();
       if (token) headers['Authorization'] = 'Bearer ' + token;
-      let r = await fetch(url, { ...options, headers });
+      const r = await fetch(url, { ...options, headers });
       if (r.status === 401) {
-        const t = ensureWebuiToken();
-        if (t) {
-          headers['Authorization'] = 'Bearer ' + t;
-          r = await fetch(url, { ...options, headers });
-        }
+        localStorage.removeItem('jongosWebuiToken');
+        webuiLoggedIn = false;
+        showLoginGate('Token salah atau sudah diganti. Masukkan token yang benar.');
+      } else if (r.status === 503) {
+        showLoginGate('Token WebUI belum dikonfigurasi di server. Jalankan npm run setup dulu, lalu coba lagi.');
       }
       return r;
     }
@@ -557,14 +636,16 @@
       loadTree();
     }
 
-    // Initial load
-    refreshAll();
-
-    // Auto-refresh status & pending approvals tiap 10 detik
-    setInterval(() => {
-      loadStatus();
-      loadPendingApprovals();
-    }, 10000);
+    // Gerbang login dulu: refresh + interval HANYA jalan sesudah login,
+    // supaya token kosong/salah tidak memicu prompt & request beruntun.
+    initWebuiAuth(() => {
+      refreshAll();
+      setInterval(() => {
+        if (!webuiLoggedIn) return;
+        loadStatus();
+        loadPendingApprovals();
+      }, 10000);
+    });
   </script>
 </body>
 </html>
