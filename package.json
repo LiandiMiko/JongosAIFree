@@ -13,13 +13,14 @@
     "dev": "node --watch index.js",
     "reindex": "node scripts/reindex-vault.js",
     "import": "node scripts/import-ai-chats.js",
-    "test": "node scripts/test-intent.js && node scripts/test-rag.js && node scripts/test-routing.js && node scripts/test-security-guards.js && node scripts/test-security-critical.js && node scripts/test-dahono.js",
+    "test": "node scripts/test-intent.js && node scripts/test-rag.js && node scripts/test-routing.js && node scripts/test-security-guards.js && node scripts/test-security-critical.js && node scripts/test-dahono.js && node scripts/test-owner-access.js",
     "test:intent": "node scripts/test-intent.js",
     "test:rag": "node scripts/test-rag.js",
     "test:routing": "node scripts/test-routing.js",
     "test:dahono": "node scripts/test-dahono.js",
     "tui": "node src/tui.js",
-    "chat": "node src/tui-chat.js"
+    "chat": "node src/tui-chat.js",
+    "test:owner-access": "node scripts/test-owner-access.js"
   },
   "keywords": [
     "ai",

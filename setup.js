@@ -110,6 +110,42 @@ function fallbackPrompt(questions) {
 
 // ============ Save ============
 
+// Parse "123, 456" -> [123, 456]. Returns null bila ada yang bukan angka,
+// agar wizard bisa menolak username (@nama) yang tidak akan pernah cocok
+// dengan ID numerik pengirim di Telegram.
+function parseTelegramUserIds(input) {
+  if (Array.isArray(input)) input = input.join(',');
+  const parts = String(input || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const ids = [];
+  for (const part of parts) {
+    if (!/^\d+$/.test(part)) return null;
+    const n = Number(part);
+    if (!ids.includes(n)) ids.push(n);
+  }
+  return ids;
+}
+
+// Allowlist yang sudah ada (setup ulang tidak boleh menghapusnya diam-diam).
+function existingTelegramUserIds() {
+  const ids = new Set();
+  try {
+    if (fs.existsSync(CONFIG_PATH)) {
+      const cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf-8'));
+      for (const id of parseTelegramUserIds(cfg.allowedTelegramUserIds) || []) ids.add(id);
+    }
+  } catch {}
+  try {
+    if (fs.existsSync(ENV_PATH)) {
+      const m = fs.readFileSync(ENV_PATH, 'utf-8').match(/^TELEGRAM_ALLOWED_USER_IDS=(.+)$/m);
+      if (m) for (const id of parseTelegramUserIds(m[1]) || []) ids.add(id);
+    }
+  } catch {}
+  return [...ids];
+}
+
 function writeEnv(vars) {
   const lines = [];
   lines.push('# === AI Providers ===');
@@ -125,6 +161,11 @@ function writeEnv(vars) {
   lines.push('# === Local LLM (opsional) ===');
   lines.push(`LLAMACPP_URL=${vars.llamacppUrl || 'http://127.0.0.1:8080/v1'}`);
   lines.push(`LLAMACPP_API_KEY=${vars.llamacppKey || 'local'}`);
+
+  lines.push('');
+  lines.push('# === Telegram allowlist (K-03) ===');
+  lines.push('# ID numerik pemilik bot (cek via @userinfobot). Kosong = bot menolak semua orang.');
+  lines.push(`TELEGRAM_ALLOWED_USER_IDS=${(vars.telegramUserIds || []).join(',')}`);
 
   lines.push('');
   lines.push('# === Obsidian Vault (opsional) ===');
@@ -289,6 +330,33 @@ async function main() {
     },
   ]);
 
+  // K-03: bot menolak SEMUA orang bila allowlist kosong — termasuk pemiliknya.
+  // Wizard wajib menanyakan ID pemiliknya, kalau tidak setup segar yang
+  // mengikuti wizard persis akan ditolak botnya sendiri.
+  let telegramUserIds = existingTelegramUserIds();
+  if (tg.telegramToken && tg.telegramToken.trim()) {
+    info('Bot ini privat: hanya ID Telegram di allowlist yang boleh memakainya.');
+    info('Cari ID numerikmu: buka Telegram, chat @userinfobot, kirim /start.');
+    const tgId = await ask([
+      {
+        type: 'input',
+        name: 'telegramUserIds',
+        message: 'ID Telegram kamu (angka dari @userinfobot, pisahkan koma bila >1)',
+        initial: telegramUserIds.join(','),
+        validate: (v) =>
+          parseTelegramUserIds(v) !== null ||
+          'Isi angka ID saja (bukan @username). Contoh: 123456789',
+      },
+    ]);
+    telegramUserIds = parseTelegramUserIds(tgId.telegramUserIds) || [];
+    if (telegramUserIds.length === 0) {
+      warn('Allowlist kosong: bot akan menolak semua orang, termasuk kamu.');
+      warn('Isi TELEGRAM_ALLOWED_USER_IDS di .env nanti sebelum memakai bot.');
+    } else {
+      ok(`Allowlist Telegram: ${telegramUserIds.join(', ')}`);
+    }
+  }
+
   // Pilih provider utama
   const available = ['groq', 'gemini', 'openrouter', 'mistral', 'sambanova', 'dahono']
     .filter((k) => providers[k] && providers[k].trim());
@@ -350,6 +418,7 @@ async function main() {
     ...providers,
     ...local,
     vault: vaultFinal,
+    telegramUserIds,
   });
   ok('.env dibuat (mode 0600; token WebUI dibuat & disimpan di .env sebagai WEBUI_AUTH_TOKEN — simpan baik-baik, dibutuhkan untuk buka dashboard)');
 
@@ -361,6 +430,7 @@ async function main() {
   };
   if (tg.telegramToken && tg.telegramToken.trim()) {
     cfg.telegramToken = tg.telegramToken.trim();
+    cfg.allowedTelegramUserIds = telegramUserIds;
   }
   writeConfig(cfg);
   ok('config.json dibuat');
@@ -423,4 +493,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { runSetup: main, writeFileSecure };
+module.exports = { runSetup: main, writeFileSecure, parseTelegramUserIds };
