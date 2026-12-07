@@ -43,6 +43,7 @@ const hasLlamaCpp = !!process.env.LLAMACPP_URL;
 const hasGroq = !!process.env.GROQ_API_KEY;
 const hasSambaNova = !!process.env.SAMBANOVA_API_KEY;
 const hasLLM7 = !!process.env.LLM7_API_KEY;
+const hasDahono = !!process.env.DAHONO_API_KEY;
 
 const configuredProvider = (config.provider || 'groq').toLowerCase();
 const providerKeys = {
@@ -53,6 +54,7 @@ const providerKeys = {
   groq: hasGroq,
   sambanova: hasSambaNova,
   llm7: hasLLM7,
+  dahono: hasDahono,
 };
 
 // Soft check: warn if preferred provider missing, but allow fallback if ANY provider exists
@@ -80,6 +82,7 @@ if (!config.model) {
     sambanova: 'Meta-Llama-3.3-70B-Instruct',
     llm7: 'default',
     llamacpp: 'local-model',
+    dahono: 'dahono/deepseek-v4.1-flash',
   };
   config.model = defaults[configuredProvider] || 'llama-3.3-70b-versatile';
 }
