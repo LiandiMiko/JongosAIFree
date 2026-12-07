@@ -6,7 +6,7 @@ const {
   continueAgentAfterApproval,
 } = require('./agent-loop');
 const { addMessage } = require('./memory');
-const { listPendingApprovals, denyRequest, getApproval } = require('./approval');
+const { listPendingApprovals, approveRequest, denyRequest, getApproval } = require('./approval');
 const { indexVault, loadIndex } = require('./rag');
 const { requireWebuiAuth } = require('./web-auth');
 
@@ -86,6 +86,16 @@ function startWebUI(config) {
     const userId = req.webuiUserId || 'web-owner';
 
     try {
+      // Pemilik yang terautentikasi menyetujui dulu (sama seperti jalur
+      // Telegram/TUI), baru eksekusi. Tanpa langkah ini executeApprovedRequest
+      // menolak request yang masih pending — tombol ALLOW WebUI selalu gagal.
+      // approveRequest juga memeriksa kepemilikan: approval milik user lain
+      // (mis. dari Telegram) tidak bisa disetujui lewat WebUI.
+      const approval = approveRequest(requestId, userId);
+      if (!approval.success) {
+        return res.status(400).json({ error: approval.reason || 'Gagal menyetujui approval.' });
+      }
+
       const execResult = await executeApprovedRequest(requestId, userId, { config });
       if (execResult.status === 'executed') {
         const finalRes = await continueAgentAfterApproval(execResult, config, {
@@ -189,8 +199,11 @@ function startWebUI(config) {
     });
   });
 
-  // Dashboard route (also behind auth — the API calls it makes are too)
-  app.get('/dashboard', requireWebuiAuth, (req, res) => {
+  // Dashboard page shell is served statically (same as index.html): browser
+  // navigation cannot send an Authorization header, so guarding the HTML
+  // itself only produced a raw JSON 401. All DATA stays behind /api/* auth;
+  // the page shows a login gate until a valid token is entered.
+  app.get('/dashboard', (req, res) => {
     res.sendFile(path.join(__dirname, '..', 'public', 'dashboard.html'));
   });
 
